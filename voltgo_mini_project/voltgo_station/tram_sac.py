@@ -1,0 +1,102 @@
+"""Phần 2 (AI-1): điều phối hai hàng chờ (ưu tiên, thường) của một trạm sạc."""
+from collections import deque
+from ctdl import LinkedQueue
+
+NGUONG_UU_TIEN = 20             # pin dưới mức này (%) vào hàng ưu tiên
+TOI_DA_UU_TIEN_LIEN_TIEP = 3    # sau 3 xe ưu tiên liên tiếp phải gọi 1 xe thường (nếu có)
+SO_XE_GAN_DAY = 5
+
+
+def chuan_hoa_bien_so(text):
+    """Có sẵn. Bỏ khoảng trắng hai đầu, viết hoa. Hợp lệ khi có dạng 2 chữ số, 1 chữ cái, dấu -,
+    3 chữ số, dấu ., 2 chữ số (ví dụ 51K-123.45). Sai báo ValueError("Biển số không hợp lệ")."""
+    bien_so = text.strip().upper()
+    ok = (len(bien_so) == 10 and bien_so[:2].isdigit() and bien_so[2].isalpha() and bien_so[2].isascii() and bien_so[3] == "-"
+          and bien_so[4:7].isdigit() and bien_so[7] == "." and bien_so[8:].isdigit())
+    if not ok:
+        raise ValueError("Biển số không hợp lệ")
+    return bien_so
+
+
+class TramSac:
+    def __init__(self):
+        self.hang_uu_tien = LinkedQueue()
+        self.hang_thuong = LinkedQueue()
+        self._lien_tiep = 0                          # số xe ưu tiên vừa gọi liên tiếp
+        self.gan_day = deque(maxlen=SO_XE_GAN_DAY)   # các xe vừa gọi, mới nhất ở cuối
+
+    def _co_trong_hang(self, hang, bien_so):
+        """Kiểm tra bien_so có nằm trong hàng đợi hang không, O(n)."""
+        current = hang.head
+        while current is not None:
+            if current.value == bien_so:
+                return True
+            current = current.next
+        return False
+
+    def xe_den(self, bien_so_text, pin_text):
+        """Xếp xe vào hàng. Biển số chuẩn hoá bằng chuan_hoa_bien_so. Pin là số nguyên 0-100
+        (sai báo ValueError("Pin phải là số nguyên từ 0 đến 100")). Xe đã có trong một trong hai hàng
+        báo ValueError("Xe đã có trong hàng chờ"). Pin < NGUONG_UU_TIEN vào hàng ưu tiên.
+        Trả về ("uu_tien" hoặc "thuong", biển số đã chuẩn hoá)."""
+        # HOAN_THIEN
+        bien_so = chuan_hoa_bien_so(bien_so_text)
+
+        if isinstance(pin_text, bool):
+            raise ValueError("Pin phải là số nguyên từ 0 đến 100")
+        if isinstance(pin_text, int):
+            pin = pin_text
+        elif isinstance(pin_text, str):
+            try:
+                pin = int(pin_text.strip())
+            except ValueError:
+                raise ValueError("Pin phải là số nguyên từ 0 đến 100")
+        else:
+            raise ValueError("Pin phải là số nguyên từ 0 đến 100")
+
+        if pin < 0 or pin > 100:
+            raise ValueError("Pin phải là số nguyên từ 0 đến 100")
+
+        if self._co_trong_hang(self.hang_uu_tien, bien_so) or self._co_trong_hang(self.hang_thuong, bien_so):
+            raise ValueError("Xe đã có trong hàng chờ")
+
+        if pin < NGUONG_UU_TIEN:
+            self.hang_uu_tien.enqueue(bien_so)
+            return ("uu_tien", bien_so)
+        self.hang_thuong.enqueue(bien_so)
+        return ("thuong", bien_so)
+
+    def goi_xe(self):
+        """Gọi xe tiếp theo vào trụ sạc, trả về biển số; hai hàng đều rỗng trả None.
+        Hàng ưu tiên trước, trừ khi đã gọi TOI_DA_UU_TIEN_LIEN_TIEP xe ưu tiên liên tiếp và hàng thường có xe.
+        Gọi một xe thường thì đếm liên tiếp về 0. Xe được gọi thêm vào gan_day."""
+        # HOAN_THIEN
+        if self.hang_uu_tien.is_empty() and self.hang_thuong.is_empty():
+            return None
+
+        # Sau TOI_DA_UU_TIEN_LIEN_TIEP xe ưu tiên liên tiếp, nhường 1 xe thường nếu có
+        if not self.hang_thuong.is_empty() and (
+            self.hang_uu_tien.is_empty() or self._lien_tiep >= TOI_DA_UU_TIEN_LIEN_TIEP
+        ):
+            bien_so = self.hang_thuong.dequeue()
+            self._lien_tiep = 0
+        else:
+            bien_so = self.hang_uu_tien.dequeue()
+            self._lien_tiep += 1
+
+        self.gan_day.append(bien_so)
+        return bien_so
+
+    def roi_hang(self, bien_so_text):
+        """Xe rời hàng chờ (tìm ở hàng ưu tiên trước, rồi hàng thường). Trả True/False.
+        Biển số sai định dạng báo ValueError("Biển số không hợp lệ")."""
+        # HOAN_THIEN
+        bien_so = chuan_hoa_bien_so(bien_so_text)
+        if self.hang_uu_tien.roi_hang(bien_so):
+            return True
+        return self.hang_thuong.roi_hang(bien_so)
+
+    def so_xe_cho(self):
+        """Trả về (số xe hàng ưu tiên, số xe hàng thường)."""
+        # HOAN_THIEN
+        return (self.hang_uu_tien.size(), self.hang_thuong.size())
